@@ -1,8 +1,8 @@
-use std::{num::NonZeroU32, rc::Rc, time::Duration};
+use std::{num::NonZeroU32, rc::Rc, time::{Duration, Instant}};
 
 use softbuffer::{Context, Surface};
 use winit::{
-    application::ApplicationHandler, dpi::{PhysicalSize, Size}, event::{ElementState, KeyEvent, WindowEvent}, event_loop::{ActiveEventLoop, OwnedDisplayHandle}, keyboard::{KeyCode, PhysicalKey}, raw_window_handle::{DisplayHandle, HasDisplayHandle}, window::{Window, WindowAttributes, WindowId},
+    application::ApplicationHandler, dpi::PhysicalSize, event::{ElementState, KeyEvent, WindowEvent}, event_loop::{ActiveEventLoop, OwnedDisplayHandle}, keyboard::{KeyCode, PhysicalKey}, window::{Window, WindowAttributes, WindowId},
 };
 
 use crate::emulator::Emulator;
@@ -11,16 +11,19 @@ mod emulator;
 
 pub struct App {
     pub emulator: Emulator,
+    last_cycle: Instant,
     window: Option<Rc<Window>>,
     surface: Option<Surface<OwnedDisplayHandle, Rc<Window>>>,
 }
 
 impl App {
     const SCALE: u32 = 16;
+    const CYCLE_DURATION: Duration = Duration::from_millis(1);
 
     pub fn new() -> Self {
         Self {
             emulator: Emulator::default(),
+            last_cycle: Instant::now(),
             window: None,
             surface: None,
         }
@@ -61,7 +64,11 @@ impl ApplicationHandler for App {
                 surface.resize(width, height).unwrap();
             }
             WindowEvent::RedrawRequested => {
-                self.emulator.cycle();
+                let now = Instant::now();
+                while now - self.last_cycle >= Self::CYCLE_DURATION {
+                    self.emulator.cycle();
+                    self.last_cycle += Self::CYCLE_DURATION;
+                }
 
                 let mut buffer = surface.buffer_mut().unwrap();
                 let width = buffer.width().get();

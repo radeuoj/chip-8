@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::{io::Read, time::{Duration, Instant}};
 
 use anyhow::{Context, Result};
 
@@ -14,6 +14,7 @@ pub struct Emulator {
     pub keys: [bool; 16],
     pub video: [u32; Self::VIDEO_WIDTH as usize * Self::VIDEO_HEIGHT as usize],
     opcode: u16,
+    last_delay: Instant,
 }
 
 impl Default for Emulator {
@@ -30,6 +31,7 @@ impl Default for Emulator {
             keys: [false; _],
             video: [0; _],
             opcode: 0,
+            last_delay: Instant::now(),
         };
 
         emulator.memory[Self::FONT_START_ADDR as usize..][..Self::FONT.len()]
@@ -134,6 +136,8 @@ impl Emulator {
         table
     };
 
+    const DELAY_DURATION: Duration = Duration::from_nanos(1_000_000_000 / 60);
+
     fn reg(&mut self, reg: u16) -> &mut u8 {
         &mut self.registers[reg as usize]
     }
@@ -153,12 +157,17 @@ impl Emulator {
 
         Self::TABLE[(self.opcode as usize & 0xF000) >> 12](self);
 
-        if self.delay_timer > 0 {
-            self.delay_timer -= 1;
-        }
+        let now = Instant::now();
+        while now - self.last_delay >= Self::DELAY_DURATION {
+            if self.delay_timer > 0 {
+                self.delay_timer -= 1;
+            }
 
-        if self.sound_timer > 0 {
-            self.sound_timer -= 1;
+            if self.sound_timer > 0 {
+                self.sound_timer -= 1;
+            }
+
+            self.last_delay += Self::DELAY_DURATION;
         }
     }
 
@@ -416,9 +425,11 @@ impl Emulator {
         *self.reg(0xF) = 0;
 
         for row in 0..n {
+            if y + row >= Self::VIDEO_HEIGHT { break }
             let sprite = self.memory[self.index as usize + row as usize];
 
             for col in 0..8 {
+                if x + col >= Self::VIDEO_WIDTH { break }
                 let sprite_pixel = sprite & (0x80 >> col);
                 let screen_pixel = self.video[((y + row) * Self::VIDEO_WIDTH + (x + col)) as usize];
 

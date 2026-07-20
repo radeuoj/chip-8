@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use chip_8::App;
-use winit::event_loop::{ControlFlow, EventLoop};
+use winit::event_loop::EventLoop;
 
 fn main() -> Result<()> {
     let event_loop = EventLoop::new()?;
