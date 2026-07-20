@@ -39,6 +39,8 @@ impl Default for Emulator {
     }
 }
 
+type OpFunc = fn(&mut Emulator);
+
 impl Emulator {
     const START_ADDR: u16 = 0x200;
     const FONT_START_ADDR: u16 = 0x50;
@@ -64,6 +66,74 @@ impl Emulator {
         0xF0, 0x80, 0xF0, 0x80, 0x80, // F
     ];
 
+    const TABLE: [OpFunc; 16] = [
+        Self::table_0,
+        Self::op_1nnn,
+        Self::op_2nnn,
+        Self::op_3xkk,
+        Self::op_4xkk,
+        Self::op_5xy0,
+        Self::op_6xkk,
+        Self::op_7xkk,
+        Self::table_8,
+        Self::op_9xy0,
+        Self::op_annn,
+        Self::op_bnnn,
+        Self::op_cxkk,
+        Self::op_dxyn,
+        Self::table_e,
+        Self::table_f,
+    ];
+
+    const TABLE_0: [OpFunc; 15] = {
+        let mut table: [OpFunc; 15] = [Self::op_null; _];
+        table[0x0] = Self::op_00e0;
+        table[0xE] = Self::op_00ee;
+
+        table
+    };
+
+    const TABLE_8: [OpFunc; 15] = [
+        Self::op_8xy0,
+        Self::op_8xy1,
+        Self::op_8xy2,
+        Self::op_8xy3,
+        Self::op_8xy4,
+        Self::op_8xy5,
+        Self::op_8xy6,
+        Self::op_8xy7,
+        Self::op_null,
+        Self::op_null,
+        Self::op_null,
+        Self::op_null,
+        Self::op_null,
+        Self::op_null,
+        Self::op_8xye,
+    ];
+
+    const TABLE_E: [OpFunc; 15] = {
+        let mut table: [OpFunc; 15] = [Self::op_null; _];
+        table[0x1] = Self::op_exa1;
+        table[0xE] = Self::op_ex9e;
+
+        table
+    };
+
+    const TABLE_F: [OpFunc; 0x66] = {
+        let mut table: [OpFunc; 0x66] = [Self::op_null; _];
+        table[0x07] = Self::op_fx07;
+        table[0x0A] = Self::op_fx0a;
+        table[0x15] = Self::op_fx15;
+        table[0x18] = Self::op_fx18;
+        table[0x1E] = Self::op_fx1e;
+        table[0x29] = Self::op_fx29;
+        table[0x33] = Self::op_fx33;
+        table[0x55] = Self::op_fx55;
+        table[0x65] = Self::op_fx65;
+
+        table
+    };
+
     fn reg(&mut self, reg: u16) -> &mut u8 {
         &mut self.registers[reg as usize]
     }
@@ -75,10 +145,28 @@ impl Emulator {
         Ok(())
     }
 
+    fn table_0(&mut self) {
+        Self::TABLE_0[self.opcode as usize & 0x000F](self);
+    }
+
+    fn table_8(&mut self) {
+        Self::TABLE_8[self.opcode as usize & 0x000F](self);
+    }
+
+    fn table_e(&mut self) {
+        Self::TABLE_E[self.opcode as usize & 0x000F](self);
+    }
+
+    fn table_f(&mut self) {
+        Self::TABLE_0[self.opcode as usize & 0x00FF](self);
+    }
+
+    fn op_null(&mut self) {}
+
     /**
      * clear the screen
      */
-    fn op_000e0(&mut self) {
+    fn op_00e0(&mut self) {
         self.video.fill(0);
     }
 
@@ -250,7 +338,7 @@ impl Emulator {
      * set vx = vx << 1
      * set vf = msb
      */
-    fn op_8xy8(&mut self) {
+    fn op_8xye(&mut self) {
         let vx = (self.opcode & 0x0F00) >> 8;
 
         *self.reg(0xF) = *self.reg(vx) >> 7;
