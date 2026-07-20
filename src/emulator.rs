@@ -1,8 +1,8 @@
 use std::io::Read;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
-struct Emulator {
+pub struct Emulator {
     registers: [u8; 16],
     memory: [u8; 4096],
     index: u16,
@@ -11,8 +11,8 @@ struct Emulator {
     sp: u8, // stack pointer
     delay_timer: u8,
     sound_timer: u8,
-    keys: [bool; 16],
-    video: [u8; Self::VIDEO_WIDTH as usize * Self::VIDEO_HEIGHT as usize],
+    pub keys: [bool; 16],
+    pub video: [u32; Self::VIDEO_WIDTH as usize * Self::VIDEO_HEIGHT as usize],
     opcode: u16,
 }
 
@@ -44,8 +44,8 @@ type OpFunc = fn(&mut Emulator);
 impl Emulator {
     const START_ADDR: u16 = 0x200;
     const FONT_START_ADDR: u16 = 0x50;
-    const VIDEO_WIDTH: u16 = 64;
-    const VIDEO_HEIGHT: u16 = 64;
+    pub const VIDEO_WIDTH: u16 = 64;
+    pub const VIDEO_HEIGHT: u16 = 32;
 
     const FONT: [u8; 80] = [
         0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
@@ -138,11 +138,28 @@ impl Emulator {
         &mut self.registers[reg as usize]
     }
 
-    fn load_rom(&mut self, path: &str) -> Result<()> {
-        let mut file = std::fs::File::open(path)?;
+    pub fn load_rom(&mut self, path: &str) -> Result<()> {
+        let mut file = std::fs::File::open(path).context("rom not found")?;
         file.read(&mut self.memory[Self::START_ADDR as usize..])?;
 
         Ok(())
+    }
+
+    pub fn cycle(&mut self) {
+        self.opcode = ((self.memory[self.pc as usize] as u16) << 8) |
+            self.memory[self.pc as usize + 1] as u16;
+
+        self.pc += 2;
+
+        Self::TABLE[(self.opcode as usize & 0xF000) >> 12](self);
+
+        if self.delay_timer > 0 {
+            self.delay_timer -= 1;
+        }
+
+        if self.sound_timer > 0 {
+            self.sound_timer -= 1;
+        }
     }
 
     fn table_0(&mut self) {
@@ -158,10 +175,12 @@ impl Emulator {
     }
 
     fn table_f(&mut self) {
-        Self::TABLE_0[self.opcode as usize & 0x00FF](self);
+        Self::TABLE_F[self.opcode as usize & 0x00FF](self);
     }
 
-    fn op_null(&mut self) {}
+    fn op_null(&mut self) {
+        unreachable!("null op should not be called");
+    }
 
     /**
      * clear the screen
@@ -247,7 +266,7 @@ impl Emulator {
     fn op_7xkk(&mut self) {
         let vx = (self.opcode & 0x0F00) >> 8;
         let byte = (self.opcode & 0x00FF) as u8;
-        *self.reg(vx) += byte;
+        *self.reg(vx) = self.reg(vx).wrapping_add(byte);
     }
 
     /**
@@ -308,7 +327,7 @@ impl Emulator {
         let vy = (self.opcode & 0x00F0) >> 4;
 
         *self.reg(0xF) = (*self.reg(vx) > *self.reg(vy)) as u8;
-        *self.reg(vx) -= *self.reg(vy);
+        *self.reg(vx) = self.reg(vx).wrapping_sub(*self.reg(vy));
     }
 
     /**
@@ -403,12 +422,12 @@ impl Emulator {
                 let sprite_pixel = sprite & (0x80 >> col);
                 let screen_pixel = self.video[((y + row) * Self::VIDEO_WIDTH + (x + col)) as usize];
 
-                if sprite_pixel == 1 {
-                    if screen_pixel == 1 {
+                if sprite_pixel != 0 {
+                    if screen_pixel != 0 {
                         *self.reg(0xF) = 1;
                     }
 
-                    self.video[((y + row) * Self::VIDEO_WIDTH + (x + col)) as usize] ^= 1;
+                    self.video[((y + row) * Self::VIDEO_WIDTH + (x + col)) as usize] ^= 0xFFFFFFFF;
                 }
             }
         }
