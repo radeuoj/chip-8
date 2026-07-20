@@ -2,7 +2,7 @@ use std::{num::NonZeroU32, rc::Rc, time::Duration};
 
 use softbuffer::{Context, Surface};
 use winit::{
-    application::ApplicationHandler, dpi::{PhysicalSize, Size}, event::WindowEvent, event_loop::{ActiveEventLoop, OwnedDisplayHandle}, raw_window_handle::{DisplayHandle, HasDisplayHandle}, window::{Window, WindowAttributes, WindowId},
+    application::ApplicationHandler, dpi::{PhysicalSize, Size}, event::{ElementState, KeyEvent, WindowEvent}, event_loop::{ActiveEventLoop, OwnedDisplayHandle}, keyboard::{KeyCode, PhysicalKey}, raw_window_handle::{DisplayHandle, HasDisplayHandle}, window::{Window, WindowAttributes, WindowId},
 };
 
 use crate::emulator::Emulator;
@@ -88,6 +88,38 @@ impl ApplicationHandler for App {
                 std::thread::sleep(Duration::from_millis(10));
                 self.window.as_ref().unwrap().request_redraw();
             }
+            WindowEvent::KeyboardInput {
+                event: KeyEvent {
+                    physical_key: PhysicalKey::Code(key),
+                    state,
+                    repeat: false,
+                    ..
+                },
+                ..
+            } => {
+                let state = state == ElementState::Pressed;
+
+                use KeyCode::*;
+                match key {
+                    Digit1 => self.emulator.keys[0x1] = state,
+                    Digit2 => self.emulator.keys[0x2] = state,
+                    Digit3 => self.emulator.keys[0x3] = state,
+                    Digit4 => self.emulator.keys[0xC] = state,
+                    KeyQ   => self.emulator.keys[0x4] = state,
+                    KeyW   => self.emulator.keys[0x5] = state,
+                    KeyE   => self.emulator.keys[0x6] = state,
+                    KeyR   => self.emulator.keys[0xD] = state,
+                    KeyA   => self.emulator.keys[0x7] = state,
+                    KeyS   => self.emulator.keys[0x8] = state,
+                    KeyD   => self.emulator.keys[0x9] = state,
+                    KeyF   => self.emulator.keys[0xE] = state,
+                    KeyZ   => self.emulator.keys[0xA] = state,
+                    KeyX   => self.emulator.keys[0x0] = state,
+                    KeyC   => self.emulator.keys[0xB] = state,
+                    KeyV   => self.emulator.keys[0xF] = state,
+                    _ => (),
+                }
+            },
             WindowEvent::CloseRequested => event_loop.exit(),
             _ => (),
         }
